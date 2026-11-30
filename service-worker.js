@@ -1,10 +1,14 @@
-const CACHE_NAME = 'strength-os-v41.7';
+const CACHE_NAME = 'strength-os-v41.8';
 const ASSETS = [
     './',
     './index.html',
     './styles.css',
     './app.js',
-    './manifest.json'
+    './manifest.json',
+    './icon-192.png',
+    './icon-512.png',
+    './apple-touch-icon.png',
+    './icon.svg'
 ];
 
 self.addEventListener('install', (e) => {
