@@ -1,4 +1,4 @@
-const CACHE_NAME = 'strength-os-v41.8';
+const CACHE_NAME = 'strength-os-v41.9';
 const ASSETS = [
     './',
     './index.html',
