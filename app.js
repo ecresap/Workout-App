@@ -6,7 +6,7 @@
 const STORAGE_KEY = 'strengthOS_data_v4'; // Stable key: never bump this for app releases.
 const DRAFT_KEY = 'strengthOS_active_draft';
 const SCHEMA_VERSION = 5;
-const APP_VERSION = 'v41.6';
+const APP_VERSION = 'v41.7';
 
 // --- 1. EXERCISE LIBRARY (Adapted for 3-Day Plan) ---
 const DEFAULT_EXERCISES = [
@@ -1041,7 +1041,29 @@ const UI = {
     renderLib() {
         this.pageTitle.innerText = 'Exercise Library';
         const groups = { 'Chest': ['chest'], 'Back': ['back'], 'Shoulders': ['shoulders'], 'Legs': ['legs','quads','hamstrings','glutes','calves'], 'Arms': ['biceps','triceps'], 'Core': ['core'] };
-        let html = '<p style="color:#666; font-size:0.9rem; margin-bottom:15px;">Tap an exercise to view progress. Use Edit to rename it.</p>';
+        let html = `<div class="card">
+            <h2>Exercise Library</h2>
+            <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:12px;">Create your own exercises and add them to any workout day later.</p>
+            <button class="btn-secondary" onclick="UI.toggleCreateExerciseForm()">+ Create Exercise</button>
+            <div id="create-exercise-form" style="display:none;margin-top:12px;">
+                <label for="new-exercise-name">Exercise name</label>
+                <input type="text" id="new-exercise-name" maxlength="80" placeholder="e.g. Incline Hammer Curl">
+                <label for="new-exercise-muscle">Muscle group</label>
+                <select id="new-exercise-muscle">
+                    <option value="chest">Chest</option>
+                    <option value="back">Back</option>
+                    <option value="shoulders">Shoulders</option>
+                    <option value="biceps">Biceps</option>
+                    <option value="triceps">Triceps</option>
+                    <option value="legs">Legs</option>
+                    <option value="core">Core</option>
+                </select>
+                <p id="create-exercise-error" role="alert" style="color:#b91c1c;font-size:0.8rem;display:none;margin-bottom:10px;"></p>
+                <button class="btn-primary" onclick="UI.createExercise()">Save Exercise</button>
+                <button class="btn-secondary" onclick="UI.toggleCreateExerciseForm(false)">Cancel</button>
+            </div>
+        </div>
+        <p style="color:#666;font-size:0.9rem;margin-bottom:15px;">Tap an exercise to view progress. Use Edit to rename it.</p>`;
         for (const [category, muscles] of Object.entries(groups)) {
             const exercises = Store.data.exercises.filter(e => muscles.includes(e.muscle));
             if (exercises.length > 0) {
@@ -1059,6 +1081,43 @@ const UI = {
         }
         this.container.innerHTML = html;
     },
+    toggleCreateExerciseForm(forceOpen = null) {
+        const form = document.getElementById('create-exercise-form');
+        if (!form) return;
+        const open = forceOpen === null ? form.style.display === 'none' : forceOpen;
+        form.style.display = open ? 'block' : 'none';
+        if (open) document.getElementById('new-exercise-name')?.focus();
+    },
+
+    createExercise() {
+        const name = document.getElementById('new-exercise-name')?.value.trim() || '';
+        const muscle = document.getElementById('new-exercise-muscle')?.value || '';
+        const error = document.getElementById('create-exercise-error');
+        const showError = message => {
+            if (error) { error.textContent = message; error.style.display = 'block'; }
+        };
+        if (!name || name.length > 80) {
+            showError('Enter an exercise name (up to 80 characters).');
+            return;
+        }
+        const allowedMuscles = ['chest','back','shoulders','biceps','triceps','legs','core'];
+        if (!allowedMuscles.includes(muscle)) {
+            showError('Choose a valid muscle group.');
+            return;
+        }
+        if (Store.data.exercises.some(ex => ex.name.trim().toLowerCase() === name.toLowerCase())) {
+            showError('An exercise with that name already exists.');
+            return;
+        }
+
+        // Stable unique ID; creating an exercise never rewrites existing history or routine IDs.
+        let id = 'custom_ex_' + Date.now().toString(36);
+        while (Store.data.exercises.some(ex => ex.id === id)) id += '_x';
+        Store.data.exercises.push({ id, name, muscle });
+        Store.save();
+        this.renderLib();
+    },
+
     toggleChart(card, exId) { const container = card.querySelector('.chart-container'); if (card.classList.contains('expanded')) { card.classList.remove('expanded'); } else { document.querySelectorAll('.card.expanded').forEach(c => c.classList.remove('expanded')); card.classList.add('expanded'); this.renderChart(exId, container); } },
     renderChart(exId, container) { const data = Coach.getChartData(exId); if (data.length < 2) { container.innerHTML = '<p style="text-align:center; padding-top:40px; color:#888;">Not enough data yet.</p>'; return; } const h = 150, w = container.offsetWidth || 300; const vals = data.map(d => d.val); const min = Math.min(...vals) * 0.9; const max = Math.max(...vals) * 1.1; const range = max - min; const points = data.map((d, i) => `${(i / (data.length - 1)) * w},${h - ((d.val - min) / range) * h}`).join(' '); container.innerHTML = `<svg class="chart-svg" viewBox="0 0 ${w} ${h}"><polyline class="chart-line" points="${points}" />${data.map((d, i) => `<circle cx="${(i / (data.length - 1)) * w}" cy="${h - ((d.val - min) / range) * h}" r="4" class="chart-dot" /><text x="${(i / (data.length - 1)) * w}" y="${h - ((d.val - min) / range) * h - 10}" text-anchor="middle" class="chart-label">${d.val}</text>`).join('')}</svg>`; },
     renderSettings() {
