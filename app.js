@@ -6,7 +6,7 @@
 const STORAGE_KEY = 'strengthOS_data_v4'; // Stable key: never bump this for app releases.
 const DRAFT_KEY = 'strengthOS_active_draft';
 const SCHEMA_VERSION = 5;
-const APP_VERSION = 'v41.7';
+const APP_VERSION = 'v41.9';
 
 // --- 1. EXERCISE LIBRARY (Adapted for 3-Day Plan) ---
 const DEFAULT_EXERCISES = [
@@ -92,7 +92,7 @@ const WORKOUT_PLANS = {
 
 const initialState = {
     schemaVersion: SCHEMA_VERSION,
-    profile: { age: 40, frequency: 3, timerDuration: 60 },
+    profile: { age: 40, frequency: 3, trainingDays: [1,3,5], timerDuration: 60 },
     history: [],
     progression: {},
     activeExercises: {},
@@ -125,6 +125,14 @@ const Store = {
         }
 
         if (!this.data.profile) this.data.profile = { age: 40, frequency: 3, timerDuration: 60 };
+        if (!Array.isArray(this.data.profile.trainingDays)) {
+            // Preserve the old weekly goal during upgrade; pick sensible default days.
+            const count = Math.min(7, Math.max(1, Math.round(Number(this.data.profile.frequency) || 3)));
+            this.data.profile.trainingDays = [1,3,5,2,4,6,0].slice(0,count);
+        }
+        this.data.profile.trainingDays = [...new Set(this.data.profile.trainingDays.filter(d => Number.isInteger(d) && d >= 0 && d <= 6))];
+        if (!this.data.profile.trainingDays.length) this.data.profile.trainingDays = [1,3,5];
+        this.data.profile.frequency = this.data.profile.trainingDays.length;
         if (!this.data.profile.timerDuration) this.data.profile.timerDuration = 60;
         if (!Array.isArray(this.data.history)) this.data.history = [];
         if (!this.data.progression) this.data.progression = {};
@@ -191,17 +199,23 @@ const Store = {
 const Coach = {
     generateWeeklyFocus() {
         const h = Store.data.history;
-        const last7 = h.filter(s => new Date(s.date) > new Date(Date.now() - 7*86400000)).length;
-        if (last7 < Store.data.profile.frequency) { return ["📅 Consistency: You missed a target session recently."]; } 
-        return ["🔥 Streak: You are consistent! Keep this momentum."];
+        const now = new Date();
+        const start = new Date(now);
+        start.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+        start.setHours(0,0,0,0);
+        const completed = h.filter(s => new Date(s.date) >= start && new Date(s.date) <= now).length;
+        const goal = Store.data.profile.trainingDays.length;
+        return completed >= goal
+            ? [`🔥 Weekly goal met: ${completed} of ${goal} workouts.`]
+            : [`📅 Weekly goal: ${completed} of ${goal} workouts completed.`];
     },
 
     generateCalendarData() {
         const h = Store.data.history;
-        const schedule = [1, 3, 5]; // Mon, Wed, Fri (Standard 3-day)
+        const schedule = Store.data.profile.trainingDays;
         const today = new Date();
         const dayOfWeek = today.getDay(); 
-        const daysSinceLastMonday = dayOfWeek + 6; 
+        const daysSinceLastMonday = (dayOfWeek + 6) % 7; 
         const startDate = new Date(today);
         startDate.setDate(today.getDate() - daysSinceLastMonday);
         startDate.setHours(0,0,0,0);
@@ -1124,6 +1138,11 @@ const UI = {
         this.pageTitle.innerText = 'Settings';
         const p = Store.data.profile;
         const timerVal = p.timerDuration || 60;
+        const selectedDays = p.trainingDays;
+        const weekLabels = [{day:1,name:'Monday',label:'M'},{day:2,name:'Tuesday',label:'T'},{day:3,name:'Wednesday',label:'W'},{day:4,name:'Thursday',label:'T'},{day:5,name:'Friday',label:'F'},{day:6,name:'Saturday',label:'S'},{day:0,name:'Sunday',label:'S'}];
+        const weekSelector = weekLabels.map(d => `<button type="button" class="cal-day settings-training-day ${selectedDays.includes(d.day) ? 'selected' : ''}" data-day="${d.day}" aria-label="${d.name}" aria-pressed="${selectedDays.includes(d.day)}" onclick="UI.toggleTrainingDay(this)">
+            <span>${d.label}</span><span class="cal-dot ${selectedDays.includes(d.day) ? 'done' : 'rest'}">${selectedDays.includes(d.day) ? '✓' : ''}</span>
+        </button>`).join('');
         const daysHtml = Store.data.workoutDays.map((d,i) =>
             `<div class="day-manager-row"><span><strong>${UI.esc(d.name)}</strong><small>${d.exercises.length} exercises</small></span>
                 <div><button class="mini-action" onclick="UI.renderWorkoutDayEditor(${i})">Edit</button>
@@ -1141,7 +1160,10 @@ const UI = {
                 <button class="btn-secondary" onclick="UI.renderHistoryMoveTool()">Move / Merge Exercise History</button>
             </div>
             <div class="card"><h2>Profile</h2>
-                <label>Frequency (Days/Week)</label><select id="s-freq"><option value="2" ${p.frequency==2?'selected':''}>2</option><option value="3" ${p.frequency==3?'selected':''}>3</option><option value="4" ${p.frequency==4?'selected':''}>4</option><option value="5" ${p.frequency==5?'selected':''}>5</option><option value="6" ${p.frequency==6?'selected':''}>6</option></select>
+                <label>Minimum Workout Days / Week</label>
+                <p class="settings-help">Select your target days. The Home calendar marks them as scheduled; the number selected is your weekly minimum.</p>
+                <div class="cal-week"><div class="cal-days settings-training-week" role="group" aria-label="Weekly workout days">${weekSelector}</div></div>
+                <p class="settings-training-summary" id="training-days-summary">${selectedDays.length} day${selectedDays.length === 1 ? '' : 's'} per week</p>
                 <label>Rest Timer (Seconds)</label><input type="number" id="s-timer" value="${timerVal}" style="margin-bottom:15px;">
                 <button class="btn-primary" style="margin-top:15px" onclick="UI.saveSet()">Save Profile</button>
             </div>
@@ -1482,7 +1504,24 @@ const UI = {
         alert("Updated!");
         this.nav('settings');
     },
-    saveSet() { Store.data.profile.frequency = Number(document.getElementById('s-freq').value); Store.data.profile.timerDuration = Number(document.getElementById('s-timer').value) || 60; Store.save(); alert("Saved!"); },
+    toggleTrainingDay(button) {
+        const selected = button.classList.toggle('selected');
+        button.setAttribute('aria-pressed', String(selected));
+        const dot = button.querySelector('.cal-dot');
+        if (dot) { dot.className = 'cal-dot ' + (selected ? 'done' : 'rest'); dot.textContent = selected ? '✓' : ''; }
+        const count = document.querySelectorAll('.settings-training-day.selected').length;
+        const summary = document.getElementById('training-days-summary');
+        if (summary) summary.textContent = count ? `${count} day${count === 1 ? '' : 's'} per week` : 'Select at least one day';
+    },
+    saveSet() {
+        const chosen = [...document.querySelectorAll('.settings-training-day.selected')].map(b => Number(b.dataset.day));
+        if (!chosen.length) { alert('Select at least one workout day.'); return; }
+        Store.data.profile.trainingDays = chosen;
+        Store.data.profile.frequency = chosen.length;
+        Store.data.profile.timerDuration = Number(document.getElementById('s-timer').value) || 60;
+        Store.save();
+        alert('Saved!');
+    },
     export() {
         const payload = {
             format: 'StrengthOS Backup',
