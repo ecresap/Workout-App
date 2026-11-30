@@ -852,3 +852,30 @@ input, select { width: 100%; padding: 12px; border-radius: 8px; border: 1px soli
     color:var(--text-muted);
     font-weight:500;
 }
+
+
+/* v41.9 weekly training-day picker */
+.settings-training-week { gap: 4px; margin: 8px 0 10px; }
+.settings-training-day {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 10px 2px;
+    border: 1px solid #e5e7eb;
+    background: #f9fafb;
+    color: var(--text-muted);
+    font-size: .78rem;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border-radius: 9px;
+}
+.settings-training-day.selected {
+    border-color: var(--accent);
+    background: #ecfdf5;
+    color: #166534;
+}
+.settings-training-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.settings-training-day .cal-dot { width: 24px; height: 24px; font-size: .77rem; }
+.settings-training-summary { font-size: .82rem; font-weight: 700; color: var(--text-muted); margin: 3px 0 15px; }
